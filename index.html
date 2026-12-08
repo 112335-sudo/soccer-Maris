@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>問答闖關</title>
+  <style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 16px;
+  background: #10182b;
+  font-family: "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif;
+  color: white;
+  display: flex;
+  justify-content: center;
+}
+
+#game {
+  position: relative;
+  width: min(100%, 560px);
+  min-height: 460px;
+  background: #17243a;
+  border: 3px solid #344968;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 15px 50px #0008;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: linear-gradient(90deg, #10233c, #1e4260);
+}
+.brand { font-size: 22px; font-weight: 900; color: #65f3d1; }
+.stat { font-weight: bold; color: #c8d8ef; }
+.stat b { color: #ffe45e; font-size: 22px; }
+#hearts { font-size: 22px; letter-spacing: 2px; }
+
+#quiz { padding: 22px 22px 18px; }
+.progress { color: #c8d8ef; font-weight: bold; }
+.progress b { color: #ffe45e; }
+
+#question {
+  margin: 10px 0 18px;
+  min-height: 72px;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.4;
+}
+
+#answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.answer {
+  padding: 16px 10px;
+  font-size: 22px;
+  font-weight: 900;
+  color: white;
+  background: linear-gradient(135deg, #3b5bdb, #5f3dc4);
+  border: 3px solid #91a7ff;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform .15s, background .2s;
+}
+.answer:hover { transform: translateY(-3px); }
+
+.answer.correct { background: #2b8a3e; border-color: #8ce99a; }
+.answer.wrong { background: #c92a2a; border-color: #ffa8a8; }
+.shake { animation: shake .4s; }
+
+@keyframes shake {
+  25% { translate: -6px 0; }
+  75% { translate: 6px 0; }
+}
+
+#feedback {
+  margin-top: 16px;
+  min-height: 34px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 900;
+}
+#feedback.good { color: #8ce99a; }
+#feedback.bad { color: #ffa8a8; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  background: #0b1222f0;
+}
+.overlay h1 { margin: 0; font-size: 44px; }
+.overlay p { margin: 0; font-size: 20px; color: #c8d8ef; }
+#startScreen h1 { color: #74c0fc; }
+#winScreen h1 { color: #ffa94d; }
+#loseScreen h1 { color: #ff6b6b; }
+#stars { font-size: 52px; letter-spacing: 6px; min-height: 64px; }
+
+.overlay button {
+  margin-top: 12px;
+  padding: 12px 34px;
+  font-size: 22px;
+  font-weight: 900;
+  color: #10182b;
+  background: linear-gradient(#fff36b, #ffc940);
+  border: none;
+  border-radius: 999px;
+  box-shadow: 0 5px 0 #c08a00;
+  cursor: pointer;
+}
+
+.hidden { display: none !important; }
+  </style>
+</head>
+
+<body>
+
+<div id="game">
+  <div class="topbar">
+    <span class="brand">❓ 問答闖關</span>
+    <span id="timerStat" class="stat hidden">⏱ <b id="timer">10</b></span>
+    <span class="stat">分數 <b id="score">0</b></span>
+    <span id="hearts">❤️❤️❤️</span>
+  </div>
+
+  <div id="quiz">
+    <div class="progress">第 <b id="qNum">1</b> / <b id="qTotal">3</b> 題</div>
+    <div id="question">題目</div>
+    <div id="answers">
+      <button class="answer">A</button>
+      <button class="answer">B</button>
+      <button class="answer">C</button>
+      <button class="answer">D</button>
+    </div>
+    <div id="feedback"></div>
+  </div>
+
+  <div id="startScreen" class="overlay">
+    <h1>❓ 問答闖關</h1>
+    <p>每一題選一個答案</p>
+    <p>全部答完就過關！</p>
+    <button id="startBtn">▶ 開始</button>
+  </div>
+
+  <div id="winScreen" class="overlay hidden">
+    <h1>🏆 過關了！</h1>
+    <div id="stars"></div>
+    <p id="winText">你答完了所有題目！</p>
+    <button class="againBtn">↻ 再玩一次</button>
+  </div>
+
+  <div id="loseScreen" class="overlay hidden">
+    <h1>💔 愛心用完了</h1>
+    <p id="loseText">再試一次吧！</p>
+    <button class="againBtn">↻ 再玩一次</button>
+  </div>
+</div>
+
+<script>
+/* ===== 問答闖關遊戲：三座城堡＋森林寶箱版 ===== */
+
+const mapRows = [
+  "P..#....",
+  ".1.#.#..",
+  ".#...#..",
+  "...#2...",
+  ".#...#G.",
+  "#...#..3"
+];
+
+const mapHeight = mapRows.length;
+const mapColumns = mapRows[0].length;
+
+if (!mapRows.every(row => row.length === mapColumns)) {
+  throw new Error("地圖設定錯誤：每一行的字元數必須相同！");
+}
+
+const bossMaxHp = 10;
+const maxHearts = 3;
+const maxHints = 3;
+
+let playerX = 0;
+let playerY = 0;
+
+function findMarkerPosition(marker) {
+  for (let y = 0; y < mapHeight; y++) {
+    const x = mapRows[y].indexOf(marker);
+    if (x !== -1) return { x: x, y: y };
+  }
+  return null;
+}
+
+const startPosition = findMarkerPosition("P");
+
+if (!startPosition) {
+  throw new Error("地圖中找不到起點 P！");
+}
+
+const castlePositions = [
+  findMarkerPosition("1"),
+  findMarkerPosition("2"),
+  findMarkerPosition("3")
+];
+
+if (castlePositions.some(position => position === null)) {
+  throw new Error("地圖必須包含 1、2、3 三座城堡！");
+}
+
+const castles = [
+  { ...castlePositions[0], start: 0, end: 3 },
+  { ...castlePositions[1], start: 3, end: 6 },
+  { ...castlePositions[2], start: 6, end: 10 }
+];
+
+let completedLevels = [false, false, false];
+let currentLevel = 0;
+let questionInLevel = 0;
+let chestCollected = false;
+
+function applyCuteBackground() {
+  document.body.style.minHeight = "100vh";
+  document.body.style.backgroundColor = "#fff0f6";
+
+  document.body.style.backgroundImage = `
+    radial-gradient(circle, rgba(255,255,255,0.85) 3px, transparent 4px),
+    linear-gradient(135deg, #ffe0ef 0%, #f0e5ff 50%, #dcfff3 100%)
+  `;
+
+  document.body.style.backgroundSize = "35px 35px, 100% 100%";
+  document.body.style.backgroundAttachment = "fixed";
+  document.body.style.backgroundRepeat = "repeat, no-repeat";
+}
+
+applyCuteBackground();
+
+const questions = [
+  {
+    question: "Hello Kitty 的全名是什麼？",
+    choices: ["Kitty White", "Kitty Pink", "Hello White", "Mimi White"],
+    answer: "Kitty White"
+  },
+  {
+    question: "美樂蒂最有代表性的頭飾是什麼？",
+    choices: ["皇冠", "兔子頭巾", "蝴蝶結帽子", "花朵髮夾"],
+    answer: "兔子頭巾"
+  },
+  {
+    question: "酷洛米最喜歡戴什麼？",
+    choices: ["粉紅色蝴蝶結", "黃色帽子", "黑色頭巾和粉紅骷髏", "藍色皇冠"],
+    answer: "黑色頭巾和粉紅骷髏"
+  },
+  {
+    question: "大耳狗最特別的地方是什麼？",
+    choices: ["長長的耳朵", "三隻眼睛", "彩色翅膀", "長長的尾巴"],
+    answer: "長長的耳朵"
+  },
+  {
+    question: "布丁狗最喜歡的食物是什麼？",
+    choices: ["草莓蛋糕", "布丁", "巧克力", "冰淇淋"],
+    answer: "布丁"
+  },
+  {
+    question: "Hello Kitty 最喜歡的顏色之一是什麼？",
+    choices: ["紅色", "黑色", "灰色", "深綠色"],
+    answer: "紅色"
+  },
+  {
+    question: "誰是美樂蒂的朋友，也是一隻老鼠？",
+    choices: ["巴庫", "平藏", "弗拉特", "布丁狗"],
+    answer: "弗拉特"
+  },
+  {
+    question: "酷洛米經常競爭的對象是誰？",
+    choices: ["Hello Kitty", "美樂蒂", "大耳狗", "帕恰狗"],
+    answer: "美樂蒂"
+  },
+  {
+    question: "大耳狗的英文名字是什麼？",
+    choices: ["Pompompurin", "My Melody", "Cinnamoroll", "Pochacco"],
+    answer: "Cinnamoroll"
+  },
+  {
+    question: "帕恰狗最喜歡做什麼運動？",
+    choices: ["打籃球", "踢足球", "打網球", "游泳"],
+    answer: "踢足球"
+  },
+  {
+    question: "誰戴著黃色貝雷帽？",
+    choices: ["大耳狗", "布丁狗", "帕恰狗", "酷洛米"],
+    answer: "布丁狗"
+  },
+  {
+    question: "Hello Kitty 的妹妹叫什麼名字？",
+    choices: ["Mimmy", "My Melody", "Lala", "Mew"],
+    answer: "Mimmy"
+  },
+  {
+    question: "誰戴著粉紅色兔子頭巾？",
+    choices: ["酷洛米", "美樂蒂", "帕恰狗", "大眼蛙"],
+    answer: "美樂蒂"
+  },
+  {
+    question: "酷洛米身邊的黑色小夥伴叫什麼？",
+    choices: ["巴庫", "小麥", "弗拉特", "奇奇"],
+    answer: "巴庫"
+  },
+  {
+    question: "Hello Kitty 的生日是哪一天？",
+    choices: ["11月1日", "3月6日", "5月1日", "7月7日"],
+    answer: "11月1日"
+  },
+  {
+    question: "大耳狗的名字由來是什麼？",
+    choices: [
+      "因為牠的尾巴像肉桂捲",
+      "因為牠喜歡喝咖啡",
+      "因為牠住在森林",
+      "因為牠的耳朵像花朵"
+    ],
+    answer: "因為牠的尾巴像肉桂捲"
+  },
+  {
+    question: "誰是一隻喜歡運動、戴著藍色帽子的白色小狗？",
+    choices: ["布丁狗", "帕恰狗", "大耳狗", "酷洛米"],
+    answer: "帕恰狗"
+  },
+  {
+    question: "Hello Kitty 最有代表性的臉部特色是什麼？",
+    choices: ["沒有嘴巴", "有三隻眼睛", "有長長的鬍鬚", "有尖尖的獠牙"],
+    answer: "沒有嘴巴"
+  },
+  {
+    question: "哪個三麗鷗角色外型像黃色小青蛙？",
+    choices: ["大眼蛙", "酷洛米", "美樂蒂", "布丁狗"],
+    answer: "大眼蛙"
+  },
+  {
+    question: "Sanrio（三麗鷗）是哪一個國家的公司？",
+    choices: ["韓國", "日本", "美國", "英國"],
+    answer: "日本"
+  }
+];
+
+// HTML 元素
+const startScreen = document.getElementById("startScreen");
+const startBtn = document.getElementById("startBtn");
+
+const game = document.getElementById("game");
+const quiz = document.getElementById("quiz");
+
+const questionText = document.getElementById("question");
+const qNum = document.getElementById("qNum");
+const qTotal = document.getElementById("qTotal");
+
+const answerButtons = document.querySelectorAll(".answer");
+const answersBox = document.getElementById("answers");
+
+const scoreText = document.getElementById("score");
+const feedback = document.getElementById("feedback");
+const starsText = document.getElementById("stars");
+const winText = document.getElementById("winText");
+const loseText = document.getElementById("loseText");
+
+const heartsText = document.getElementById("hearts");
+const loseScreen = document.getElementById("loseScreen");
+const winScreen = document.getElementById("winScreen");
+
+const againButtons = document.querySelectorAll(".againBtn");
+const brand = document.querySelector(".brand");
+
+// 建立魔王區域
+const bossArea = document.createElement("div");
+bossArea.id = "bossArea";
+
+bossArea.style.textAlign = "center";
+bossArea.style.margin = "12px auto 20px";
+bossArea.style.padding = "14px";
+bossArea.style.maxWidth = "420px";
+bossArea.style.background = "rgba(255,255,255,0.85)";
+bossArea.style.border = "3px solid #d8a5e8";
+bossArea.style.borderRadius = "20px";
+bossArea.style.boxShadow = "0 4px 12px rgba(120,70,140,0.15)";
+
+const bossName = document.createElement("div");
+bossName.style.fontSize = "24px";
+bossName.style.fontWeight = "bold";
+bossName.style.color = "#713b83";
+bossName.style.marginBottom = "8px";
+
+const bossDescription = document.createElement("div");
+bossDescription.textContent = "👿 闇夜魔王出現了！";
+bossDescription.style.fontSize = "14px";
+bossDescription.style.color = "#805b91";
+bossDescription.style.marginBottom = "10px";
+
+const bossHpBar = document.createElement("div");
+bossHpBar.style.width = "100%";
+bossHpBar.style.height = "20px";
+bossHpBar.style.backgroundColor = "#eadcf0";
+bossHpBar.style.borderRadius = "20px";
+bossHpBar.style.overflow = "hidden";
+bossHpBar.style.border = "2px solid #b78bc8";
+
+const bossHpFill = document.createElement("div");
+bossHpFill.style.width = "100%";
+bossHpFill.style.height = "100%";
+bossHpFill.style.background = "linear-gradient(90deg, #ff6b9d, #b65bd6)";
+bossHpFill.style.borderRadius = "20px";
+bossHpFill.style.transition = "width 0.35s ease";
+
+const bossHpText = document.createElement("div");
+bossHpText.style.fontSize = "15px";
+bossHpText.style.fontWeight = "bold";
+bossHpText.style.color = "#713b83";
+bossHpText.style.marginTop = "7px";
+
+bossHpBar.appendChild(bossHpFill);
+
+bossArea.appendChild(bossName);
+bossArea.appendChild(bossDescription);
+bossArea.appendChild(bossHpBar);
+bossArea.appendChild(bossHpText);
+
+quiz.parentNode.insertBefore(bossArea, quiz);
+
+// 建立冒險地圖
+const mapArea = document.createElement("div");
+mapArea.id = "adventureMap";
+
+mapArea.style.textAlign = "center";
+mapArea.style.margin = "15px auto";
+mapArea.style.padding = "15px";
+mapArea.style.maxWidth = "440px";
+mapArea.style.background = "rgba(255,255,255,0.9)";
+mapArea.style.border = "3px solid #d8a5e8";
+mapArea.style.borderRadius = "20px";
+mapArea.style.boxShadow = "0 4px 12px rgba(120,70,140,0.15)";
+
+const mapTitle = document.createElement("h2");
+mapTitle.textContent = "🗺️ Cinnamoroll 的冒險地圖";
+mapTitle.style.color = "#713b83";
+mapTitle.style.margin = "5px 0 10px";
+
+const mapInstructions = document.createElement("p");
+mapInstructions.textContent = "使用方向鍵，避開森林，找到三座城堡和寶箱！";
+mapInstructions.style.color = "#805b91";
+mapInstructions.style.fontSize = "14px";
+
+const mapGrid = document.createElement("div");
+mapGrid.style.display = "grid";
+mapGrid.style.gridTemplateColumns =
+  "repeat(" + mapColumns + ", 1fr)";
+mapGrid.style.gap = "4px";
+mapGrid.style.width = "100%";
+mapGrid.style.maxWidth = "400px";
+mapGrid.style.margin = "12px auto";
+
+const mapStatus = document.createElement("p");
+mapStatus.textContent = "🐶 Cinnamoroll：從起點出發！";
+mapStatus.style.color = "#713b83";
+mapStatus.style.fontWeight = "bold";
+mapStatus.style.margin = "10px 0 0";
+
+mapArea.appendChild(mapTitle);
+mapArea.appendChild(mapInstructions);
+mapArea.appendChild(mapGrid);
+mapArea.appendChild(mapStatus);
+
+quiz.parentNode.insertBefore(mapArea, bossArea);
+
+// 建立地圖格子
+const mapCells = [];
+
+for (let y = 0; y < mapHeight; y++) {
+  for (let x = 0; x < mapColumns; x++) {
+    const cell = document.createElement("div");
+
+    cell.style.aspectRatio = "1 / 1";
+    cell.style.minWidth = "0";
+    cell.style.display = "flex";
+    cell.style.alignItems = "center";
+    cell.style.justifyContent = "center";
+    cell.style.backgroundColor = "#e5f5dc";
+    cell.style.border = "2px solid #b8d9ad";
+    cell.style.borderRadius = "8px";
+    cell.style.fontSize = "clamp(14px, 4vw, 25px)";
+    cell.style.boxSizing = "border-box";
+
+    mapGrid.appendChild(cell);
+    mapCells.push(cell);
+  }
+}
+
+// 遊戲變數
+let current = 0;
+let score = 0;
+let heartsLeft = maxHearts;
+let hintsLeft = maxHints;
+let bossHp = bossMaxHp;
+let answered = false;
+
+// 找出指定位置的城堡
+function findCastleAt(x, y) {
+  return castles.findIndex(function(castle) {
+    return castle.x === x && castle.y === y;
+  });
+}
+
+// 更新地圖
+function updateMap() {
+  for (let y = 0; y < mapHeight; y++) {
+    for (let x = 0; x < mapColumns; x++) {
+      const index = y * mapColumns + x;
+      const cell = mapCells[index];
+
+      const tile = mapRows[y][x];
+      const castleIndex = findCastleAt(x, y);
+
+      cell.textContent = "";
+      cell.title = "空地";
+
+      if (x === playerX && y === playerY) {
+        if (castleIndex !== -1 && completedLevels[castleIndex]) {
+          cell.textContent = "🐶⭐";
+        } else {
+          cell.textContent = "🐶";
+        }
+
+        cell.style.backgroundColor = "#ffe0ef";
+        cell.style.borderColor = "#ed91bd";
+        cell.title = "Cinnamoroll";
+      }
+      else if (tile === "#") {
+        cell.textContent = "🌲";
+        cell.style.backgroundColor = "#c9e9c1";
+        cell.style.borderColor = "#77b76c";
+        cell.title = "樹木，不能通過";
+      }
+      else if (castleIndex !== -1) {
+        if (completedLevels[castleIndex]) {
+          cell.textContent = "⭐";
+          cell.style.backgroundColor = "#fff3c4";
+          cell.style.borderColor = "#e6c45b";
+          cell.title = "已完成的關卡";
+        } else {
+          cell.textContent = "🏰";
+          cell.style.backgroundColor = "#eee0ff";
+          cell.style.borderColor = "#b78bc8";
+          cell.title = "第 " + (castleIndex + 1) + " 關";
+        }
+      }
+      else if (tile === "G" && !chestCollected) {
+        cell.textContent = "🎁";
+        cell.style.backgroundColor = "#fff0b8";
+        cell.style.borderColor = "#e7bd50";
+        cell.title = "寶箱💎：愛心 +1";
+      }
+      else {
+        cell.textContent = "🌿";
+        cell.style.backgroundColor = "#e5f5dc";
+        cell.style.borderColor = "#b8d9ad";
+        cell.title = "空地";
+      }
+    }
+  }
+
+  mapStatus.textContent =
+    "🐶 Cinnamoroll：第 " +
+    (playerX + 1) +
+    " 欄，第 " +
+    (playerY + 1) +
+    " 列　｜　完成 " +
+    completedLevels.filter(Boolean).length +
+    " / 3 關　｜　❤️ " +
+    heartsLeft +
+    " / 3";
+}
+
+// 顯示地圖
+function showMap(resetPosition) {
+  if (resetPosition) {
+    playerX = startPosition.x;
+    playerY = startPosition.y;
+  }
+
+  mapArea.style.display = "block";
+  bossArea.style.display = "none";
+  quiz.classList.add("hidden");
+
+  if (brand) {
+    brand.textContent = "🗺️ 冒險地圖";
+  }
+
+  updateMap();
+}
+
+// 進入指定城堡
+function enterCastle(levelIndex) {
+  if (completedLevels[levelIndex]) {
+    return;
+  }
+
+  currentLevel = levelIndex;
+  questionInLevel = 0;
+
+  mapArea.style.display = "none";
+  bossArea.style.display = "block";
+  quiz.classList.remove("hidden");
+
+  if (brand) {
+    brand.textContent = "🏰 第 " + (currentLevel + 1) + " 關";
+  }
+
+  showQuestion();
+}
+
+// 玩家移動
+function movePlayer(event) {
+  if (mapArea.style.display === "none") {
+    return;
+  }
+
+  const key = event.key;
+
+  if (
+    key === "ArrowUp" ||
+    key === "ArrowDown" ||
+    key === "ArrowLeft" ||
+    key === "ArrowRight"
+  ) {
+    event.preventDefault();
+  } else {
+    return;
+  }
+
+  let newX = playerX;
+  let newY = playerY;
+
+  if (key === "ArrowUp") {
+    newY--;
+  } else if (key === "ArrowDown") {
+    newY++;
+  } else if (key === "ArrowLeft") {
+    newX--;
+  } else if (key === "ArrowRight") {
+    newX++;
+  }
+
+  if (
+    newX < 0 ||
+    newX >= mapColumns ||
+    newY < 0 ||
+    newY >= mapHeight
+  ) {
+    return;
+  }
+
+  if (mapRows[newY][newX] === "#") {
+    mapStatus.textContent = "🌲 前面有樹！換一條路走吧！";
+    return;
+  }
+
+  playerX = newX;
+  playerY = newY;
+
+  if (
+    mapRows[playerY][playerX] === "G" &&
+    !chestCollected
+  ) {
+    chestCollected = true;
+
+    heartsLeft = Math.min(maxHearts, heartsLeft + 1);
+
+    updateHearts();
+
+    mapStatus.textContent =
+      "🎁 找到寶箱！愛心增加了！目前有 " +
+      heartsLeft +
+      " 顆愛心 ❤️";
+
+    updateMap();
+    return;
+  }
+
+  updateMap();
+
+  const castleIndex = findCastleAt(playerX, playerY);
+
+  if (castleIndex !== -1 && !completedLevels[castleIndex]) {
+    enterCastle(castleIndex);
+  }
+}
+
+document.addEventListener("keydown", movePlayer);
+
+// 更新魔王表情和名字
+function updateBossMood() {
+  if (bossHp <= bossMaxHp / 2 && bossHp > 0) {
+    bossName.textContent = "😡 Lloromannic 🦇　魔王生氣了！";
+  } else if (bossHp <= 0) {
+    bossName.textContent = "✨ Lloromannic 已被打倒！";
+  } else {
+    bossName.textContent = "🦇 Lloromannic 🦇";
+  }
+}
+
+// 更新魔王血條
+function updateBossHp() {
+  const hpPercent = Math.max(0, bossHp / bossMaxHp) * 100;
+
+  bossHpFill.style.width = hpPercent + "%";
+  bossHpText.textContent =
+    "血 " + Math.max(0, bossHp) + " / " + bossMaxHp;
+
+  updateBossMood();
+
+  if (bossHp <= 0) {
+    bossDescription.textContent = "✨ 魔王被打倒了！";
+  } else {
+    bossDescription.textContent = "👿 闇夜魔王出現了！";
+  }
+}
+
+// 魔王反擊
+function bossAttack() {
+  bossName.textContent =
+    "𓂃˖˳·˖ ִֶָ ⋆🔥⋆ ִֶָ˖·˳˖𓂃 ִֶָ";
+
+  const oldOutline = game.style.outline;
+  const oldBoxShadow = game.style.boxShadow;
+  const oldTransition = game.style.transition;
+
+  game.style.transition = "box-shadow 0.15s ease";
+  game.style.outline = "4px solid #ff334f";
+  game.style.boxShadow =
+    "0 0 25px 10px rgba(255, 30, 60, 0.8)";
+
+  game.classList.remove("shake");
+  void game.offsetWidth;
+  game.classList.add("shake");
+
+  setTimeout(function() {
+    game.style.outline = oldOutline;
+    game.style.boxShadow = oldBoxShadow;
+    game.style.transition = oldTransition;
+
+    game.classList.remove("shake");
+
+    updateBossMood();
+  }, 500);
+}
+
+// 建立提示按鈕
+const hintButton = document.createElement("button");
+
+hintButton.textContent = "💡 提示（剩餘 3 次）";
+hintButton.type = "button";
+
+hintButton.style.display = "block";
+hintButton.style.margin = "12px auto 0";
+hintButton.style.padding = "10px 22px";
+hintButton.style.border = "none";
+hintButton.style.borderRadius = "20px";
+hintButton.style.backgroundColor = "#ffb6d5";
+hintButton.style.color = "#7a3155";
+hintButton.style.fontSize = "16px";
+hintButton.style.fontWeight = "bold";
+hintButton.style.cursor = "pointer";
+hintButton.style.boxShadow = "0 3px 6px rgba(0,0,0,0.12)";
+
+answersBox.appendChild(hintButton);
+
+// 更新提示按鈕
+function updateHintButton() {
+  hintButton.textContent =
+    "💡 提示（剩餘 " + hintsLeft + " 次）";
+
+  if (hintsLeft <= 0 || answered) {
+    hintButton.disabled = true;
+    hintButton.style.backgroundColor = "#cccccc";
+    hintButton.style.color = "#777777";
+    hintButton.style.cursor = "not-allowed";
+  } else {
+    hintButton.disabled = false;
+    hintButton.style.backgroundColor = "#ffb6d5";
+    hintButton.style.color = "#7a3155";
+    hintButton.style.cursor = "pointer";
+  }
+}
+
+// 更新分數
+function updateScore() {
+  scoreText.textContent = score;
+}
+
+// 更新愛心
+function updateHearts() {
+  heartsText.textContent = "❤️".repeat(heartsLeft);
+}
+
+// 顯示目前關卡的題目
+function showQuestion() {
+  const castle = castles[currentLevel];
+
+  current = castle.start + questionInLevel;
+
+  const q = questions[current];
+
+  qNum.textContent = questionInLevel + 1;
+  qTotal.textContent = castle.end - castle.start;
+
+  questionText.textContent = q.question;
+
+  feedback.textContent = "";
+  answered = false;
+
+  answerButtons.forEach(function(btn, i) {
+    btn.textContent = q.choices[i];
+
+    btn.classList.remove("correct");
+    btn.classList.remove("wrong");
+    btn.classList.remove("hidden");
+
+    btn.style.display = "";
+    btn.disabled = false;
+  });
+
+  updateHintButton();
+}
+
+// 提示功能
+hintButton.addEventListener("click", function() {
+  if (hintsLeft <= 0 || answered) {
+    return;
+  }
+
+  const q = questions[current];
+  const wrongAnswers = [];
+
+  answerButtons.forEach(function(btn) {
+    const answer = btn.textContent.trim();
+
+    if (
+      answer !== q.answer &&
+      btn.style.display !== "none"
+    ) {
+      wrongAnswers.push(btn);
+    }
+  });
+
+  if (wrongAnswers.length === 0) {
+    return;
+  }
+
+  const randomIndex = Math.floor(
+    Math.random() * wrongAnswers.length
+  );
+
+  const buttonToHide = wrongAnswers[randomIndex];
+
+  buttonToHide.style.display = "none";
+
+  hintsLeft--;
+  updateHintButton();
+});
+
+// 答題功能
+answerButtons.forEach(function(btn) {
+  btn.addEventListener("click", function() {
+    if (answered) return;
+
+    answered = true;
+
+    const q = questions[current];
+    const selectedAnswer = btn.textContent.trim();
+
+    updateHintButton();
+
+    answerButtons.forEach(function(button) {
+      button.disabled = true;
+    });
+
+    if (selectedAnswer === q.answer) {
+
+      btn.classList.add("correct");
+
+      score++;
+      updateScore();
+
+      bossHp = Math.max(0, bossHp - 1);
+      updateBossHp();
+
+      feedback.textContent = "✔ 答對了！魔王少了一滴血！";
+
+    } else {
+
+      heartsLeft--;
+      updateHearts();
+
+      btn.classList.add("wrong");
+
+      answerButtons.forEach(function(button) {
+        if (button.textContent.trim() === q.answer) {
+          button.classList.add("correct");
+        }
+      });
+
+      feedback.textContent = "✘ 答錯了！魔王反擊！";
+
+      bossAttack();
+    }
+
+    setTimeout(function() {
+
+      if (heartsLeft <= 0) {
+        showLoseScreen("愛心用完了！");
+        return;
+      }
+
+      questionInLevel++;
+
+      const castle = castles[currentLevel];
+
+      const questionsInThisLevel =
+        castle.end - castle.start;
+
+      if (questionInLevel < questionsInThisLevel) {
+        showQuestion();
+        return;
+      }
+
+      completedLevels[currentLevel] = true;
+
+      updateMap();
+
+      const allLevelsCompleted =
+        completedLevels.every(Boolean);
+
+      if (allLevelsCompleted) {
+        showWinScreen();
+        return;
+      }
+
+      showMap(false);
+
+    }, 1000);
+  });
+});
+
+// 隱藏題目和答案按鈕
+function hideGameQuestions() {
+  answerButtons.forEach(function(btn) {
+    btn.disabled = true;
+    btn.classList.add("hidden");
+  });
+
+  hintButton.disabled = true;
+}
+
+// 失敗畫面
+function showLoseScreen(message) {
+  hideGameQuestions();
+
+  mapArea.style.display = "none";
+  bossArea.style.display = "none";
+
+  questionText.textContent = "遊戲結束！";
+  loseText.textContent = message;
+
+  loseScreen.classList.remove("hidden");
+}
+
+// 過關畫面
+function showWinScreen() {
+  hideGameQuestions();
+
+  mapArea.style.display = "none";
+  bossArea.style.display = "none";
+
+  questionText.textContent = "🎉 恭喜完成三關挑戰！";
+
+  let stars = "";
+
+  if (heartsLeft >= 3) {
+    stars = "⭐⭐⭐";
+  } else if (heartsLeft === 2) {
+    stars = "⭐⭐";
+  } else {
+    stars = "⭐";
+  }
+
+  starsText.textContent = stars;
+  winText.textContent = "你完成了全部三座城堡！";
+
+  winScreen.classList.remove("hidden");
+}
+
+// 重新開始遊戲
+function restartGame() {
+  current = 0;
+  currentLevel = 0;
+  questionInLevel = 0;
+
+  score = 0;
+  heartsLeft = maxHearts;
+  hintsLeft = maxHints;
+  bossHp = bossMaxHp;
+  answered = false;
+
+  completedLevels = [false, false, false];
+
+  chestCollected = false;
+
+  updateScore();
+  updateHearts();
+  updateBossHp();
+
+  feedback.textContent = "";
+
+  loseScreen.classList.add("hidden");
+  winScreen.classList.add("hidden");
+
+  answerButtons.forEach(function(btn) {
+    btn.classList.remove("hidden");
+    btn.classList.remove("correct");
+    btn.classList.remove("wrong");
+
+    btn.style.display = "";
+    btn.disabled = false;
+  });
+
+  updateHintButton();
+
+  startScreen.classList.add("hidden");
+
+  if (brand) {
+    brand.textContent = "🏰 冒險闖關";
+  }
+
+  showMap(true);
+}
+
+// 開始遊戲按鈕
+startBtn.addEventListener("click", function() {
+  restartGame();
+});
+
+// 再玩一次按鈕
+againButtons.forEach(function(btn) {
+  btn.addEventListener("click", function() {
+    restartGame();
+  });
+});
+
+// 初始化
+updateScore();
+updateHearts();
+updateHintButton();
+updateBossHp();
+
+winScreen.classList.add("hidden");
+loseScreen.classList.add("hidden");
+
+mapArea.style.display = "none";
+bossArea.style.display = "none";
+quiz.classList.add("hidden");
+
+</script>
+</body>
+</html>
